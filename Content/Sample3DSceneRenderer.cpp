@@ -686,6 +686,12 @@ void Sample3DSceneRenderer::CreateWindowSizeDependentResources()
         : 1.0f;
     const float fovAngleY = 1.2566370614359172f;
     m_projection = XMMatrixPerspectiveFovLH(fovAngleY, aspectRatio, 0.5f, 100.0f);
+
+    // The swap chain follows the display rotation. Apply the matching
+    // post-projection screen rotation so the 3D scene turns with the
+    // device (the D2D HUD already uses GetOrientationTransform2D).
+    const XMFLOAT4X4 orientation3D = m_deviceResources->GetOrientationTransform3D();
+    m_projection = XMMatrixMultiply(m_projection, XMLoadFloat4x4(&orientation3D));
 }
 
 void Sample3DSceneRenderer::ReleaseDeviceDependentResources()
