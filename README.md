@@ -16,6 +16,8 @@ A compact UWP demo recreating the classic DirectX **SphereMap** and **CubeMap** 
 | Input | Action |
 |---|---|
 | Click **Airplane** checkbox | Toggle SphereMap / CubeMap mode |
+| Click **Unlock FPS** checkbox | Toggle VSync / tearing-based unlocked frame rate (shown only if tearing is supported) |
 | Drag | Rotate the camera |
 
-<img width="600" height="400" alt="Screenshot 2026-12-24 182317" src="https://github.com/user-attachments/assets/162ee308-8319-4429-946e-b9c5259b8bea" />
+<img width="650" height="400" alt="image" src="https://github.com/user-attachments/assets/80fdf1a7-5806-4691-8b6b-37a06dc64e44" />
+
