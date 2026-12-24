@@ -24,6 +24,12 @@ namespace DX
 		void Trim();
 		void Present();
 
+		// 解锁帧率：当系统支持 tearing 时，勾选后用 SyncInterval=0 +
+		// DXGI_PRESENT_ALLOW_TEARING 呈现以绕过 VSync；取消勾选则恢复 VSync。
+		void SetFrameRateUnlocked(bool unlocked) noexcept;
+		bool IsFrameRateUnlocked() const noexcept { return m_frameRateUnlocked; }
+		bool IsTearingSupported() const noexcept { return m_allowTearing; }
+
 		// 呈现器目标的大小，以像素为单位。
 		Windows::Foundation::Size	GetOutputSize() const					{ return m_outputSize; }
 
@@ -95,6 +101,10 @@ namespace DX
 		// 用于显示方向的转换。
 		D2D1::Matrix3x2F	m_orientationTransform2D;
 		DirectX::XMFLOAT4X4	m_orientationTransform3D;
+
+		// 交换链是否带 ALLOW_TEARING 创建成功，以及当前是否绕过 VSync。
+		bool m_allowTearing;
+		bool m_frameRateUnlocked;
 
 		// IDeviceNotify 可直接保留，因为它拥有 DeviceResources。
 		IDeviceNotify* m_deviceNotify;

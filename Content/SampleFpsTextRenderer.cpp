@@ -13,7 +13,10 @@ SampleFpsTextRenderer::SampleFpsTextRenderer(const std::shared_ptr<DX::DeviceRes
 	m_text(L""),
 	m_deviceResources(deviceResources),
 	m_checkBoxRect{},
-	m_cubeMapEnabled(false)
+	m_unlockFpsCheckBoxRect{},
+	m_cubeMapEnabled(false),
+	m_unlockFpsEnabled(false),
+	m_unlockFpsAvailable(deviceResources->IsTearingSupported())
 {
 	ZeroMemory(&m_textMetrics, sizeof(DWRITE_TEXT_METRICS));
 
@@ -113,6 +116,16 @@ void SampleFpsTextRenderer::Update(DX::StepTimer const& timer)
 	// Place the checkbox just below the two FPS/adapter lines.
 	const float checkBoxTop = m_textMetrics.height + 8.0f;
 	m_checkBoxRect = D2D1::RectF(4.0f, checkBoxTop, 22.0f, checkBoxTop + 18.0f);
+
+	// "Unlock FPS" checkbox to the right of the "Airplane" label.
+	// Only shown when the swap chain supports tearing (otherwise unlocking
+	// is not possible on this system).
+	if (m_unlockFpsAvailable)
+	{
+		const float unlockLeft = m_checkBoxRect.right + 8.0f + 110.0f + 18.0f;
+		m_unlockFpsCheckBoxRect = D2D1::RectF(
+			unlockLeft, checkBoxTop, unlockLeft + 18.0f, checkBoxTop + 18.0f);
+	}
 }
 
 // 将帧呈现到屏幕。
@@ -161,6 +174,35 @@ void SampleFpsTextRenderer::Render()
 			m_checkBoxRect.bottom + 3.0f),
 		m_checkBoxBrush.Get());
 
+	// Second checkbox on the same row: toggles VSync / unlocked frame rate.
+	if (m_unlockFpsAvailable)
+	{
+		context->DrawRectangle(m_unlockFpsCheckBoxRect, m_checkBoxBrush.Get(), 2.0f);
+		if (m_unlockFpsEnabled)
+		{
+			const float left = m_unlockFpsCheckBoxRect.left;
+			const float top = m_unlockFpsCheckBoxRect.top;
+			context->DrawLine(
+				D2D1::Point2F(left + 3.5f, top + 9.0f),
+				D2D1::Point2F(left + 7.5f, top + 13.5f),
+				m_checkBoxBrush.Get(), 2.2f);
+			context->DrawLine(
+				D2D1::Point2F(left + 7.5f, top + 13.5f),
+				D2D1::Point2F(left + 14.5f, top + 4.5f),
+				m_checkBoxBrush.Get(), 2.2f);
+		}
+		context->DrawText(
+			L"Unlock FPS",
+			10,
+			m_textFormat.Get(),
+			D2D1::RectF(
+				m_unlockFpsCheckBoxRect.right + 8.0f,
+				m_unlockFpsCheckBoxRect.top - 3.0f,
+				m_unlockFpsCheckBoxRect.right + 140.0f,
+				m_unlockFpsCheckBoxRect.bottom + 3.0f),
+			m_checkBoxBrush.Get());
+	}
+
 	// 此处忽略 D2DERR_RECREATE_TARGET。此错误指示该设备
 	// 丢失。将在下一次调用 Present 时对其进行处理。
 	HRESULT hr = context->EndDraw();
@@ -205,4 +247,27 @@ bool SampleFpsTextRenderer::HitTestCubeMapCheckBox(float x, float y) const
 void SampleFpsTextRenderer::ToggleCubeMapCheckBox()
 {
 	m_cubeMapEnabled = !m_cubeMapEnabled;
+}
+
+bool SampleFpsTextRenderer::HitTestUnlockFpsCheckBox(float x, float y) const
+{
+	if (!m_unlockFpsAvailable)
+	{
+		return false;
+	}
+
+	// Same (4, 2) HUD translation as the Airplane checkbox; include the label.
+	const float left = 4.0f + m_unlockFpsCheckBoxRect.left;
+	const float top = 2.0f + m_unlockFpsCheckBoxRect.top;
+	const float right = 4.0f + m_unlockFpsCheckBoxRect.right + 140.0f;
+	const float bottom = 2.0f + m_unlockFpsCheckBoxRect.bottom;
+	return (x >= left - 2.0f && x <= right && y >= top - 2.0f && y <= bottom + 2.0f);
+}
+
+void SampleFpsTextRenderer::ToggleUnlockFpsCheckBox()
+{
+	if (m_unlockFpsAvailable)
+	{
+		m_unlockFpsEnabled = !m_unlockFpsEnabled;
+	}
 }

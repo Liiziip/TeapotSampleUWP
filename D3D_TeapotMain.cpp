@@ -98,6 +98,14 @@ void D3D_TeapotMain::StartTracking(float x, float y)
 		m_sceneRenderer->SetCubeMapMode(m_fpsTextRenderer->IsCubeMapEnabled());
 		return;
 	}
+	// The "Unlock FPS" checkbox sits to the right of "Airplane". It toggles
+	// vsync lock / tearing-based unlocked presentation in DeviceResources.
+	if (m_fpsTextRenderer->HitTestUnlockFpsCheckBox(x, y))
+	{
+		m_fpsTextRenderer->ToggleUnlockFpsCheckBox();
+		m_deviceResources->SetFrameRateUnlocked(m_fpsTextRenderer->IsUnlockFpsEnabled());
+		return;
+	}
 	m_sceneRenderer->StartTracking(x, y);
 }
 

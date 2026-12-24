@@ -75,6 +75,8 @@ DX::DeviceResources::DeviceResources() :
 	m_currentOrientation(DisplayOrientations::None),
 	m_dpi(-1.0f),
 	m_effectiveDpi(-1.0f),
+	m_allowTearing(false),
+	m_frameRateUnlocked(false),
 	m_deviceNotify(nullptr)
 {
 	CreateDeviceIndependentResources();
@@ -208,6 +210,26 @@ void DX::DeviceResources::CreateDeviceResources()
 		m_d3dDevice.As(&dxgiDevice)
 		);
 
+	// 查询 DXGI 是否支持 tearing（无 VSync、允许撕裂的呈现）。
+	// 只有支持时，交换链才会带 DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING 创建。
+	m_allowTearing = false;
+	{
+		ComPtr<IDXGIAdapter> dxgiAdapter;
+		ComPtr<IDXGIFactory5> dxgiFactory5;
+		BOOL allowTearing = FALSE;
+		if (SUCCEEDED(dxgiDevice->GetAdapter(&dxgiAdapter))
+			&& SUCCEEDED(dxgiAdapter->GetParent(IID_PPV_ARGS(&dxgiFactory5)))
+			&& SUCCEEDED(dxgiFactory5->CheckFeatureSupport(
+				DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(allowTearing))))
+		{
+			m_allowTearing = (allowTearing != FALSE);
+		}
+	}
+	if (!m_allowTearing)
+	{
+		m_frameRateUnlocked = false;
+	}
+
 	DX::ThrowIfFailed(
 		m_d2dFactory->CreateDevice(dxgiDevice.Get(), &m_d2dDevice)
 		);
@@ -251,7 +273,7 @@ void DX::DeviceResources::CreateWindowSizeDependentResources()
 			lround(m_d3dRenderTargetSize.Width),
 			lround(m_d3dRenderTargetSize.Height),
 			DXGI_FORMAT_B8G8R8A8_UNORM,
-			0
+			m_allowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0
 			);
 
 		if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
@@ -283,7 +305,7 @@ void DX::DeviceResources::CreateWindowSizeDependentResources()
 		swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
 		swapChainDesc.BufferCount = 2;									// 使用双缓冲最大程度地减小延迟。
 		swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;	// 所有 Microsoft Store 应用都必须使用此 SwapEffect。
-		swapChainDesc.Flags = 0;
+		swapChainDesc.Flags = m_allowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
 		swapChainDesc.Scaling = scaling;
 		swapChainDesc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
 
@@ -317,10 +339,10 @@ void DX::DeviceResources::CreateWindowSizeDependentResources()
 			swapChain.As(&m_swapChain)
 			);
 
-		// 确保 DXGI 不会一次对多个帧排队。这样既可以减小延迟，
-		// 又可以确保应用程序将只在每个 VSync 之后渲染，从而最大程度地降低功率消耗。
+		// VSync 时只保留一帧队列以降低延迟；已解锁帧率时放宽到两帧，
+		// 避免帧延迟上限让 tearing 路径仍然被前帧阻塞。
 		DX::ThrowIfFailed(
-			dxgiDevice->SetMaximumFrameLatency(1)
+			dxgiDevice->SetMaximumFrameLatency(m_frameRateUnlocked ? 2 : 1)
 			);
 	}
 
@@ -617,14 +639,43 @@ void DX::DeviceResources::Trim()
 	dxgiDevice->Trim();
 }
 
+// 在 VSync 锁帧（低延迟、每刷新一帧）与 tearing 解锁帧率之间切换。
+void DX::DeviceResources::SetFrameRateUnlocked(bool unlocked) noexcept
+{
+	const bool newState = unlocked && m_allowTearing;
+	if (m_frameRateUnlocked == newState)
+	{
+		return;
+	}
+
+	m_frameRateUnlocked = newState;
+
+	// VSync 时只保留一帧队列以降低延迟；解锁后放宽到两帧，避免
+	// SetMaximumFrameLatency(1) 让 Present(0, ALLOW_TEARING) 仍然等待前帧。
+	ComPtr<IDXGIDevice1> dxgiDevice;
+	if (SUCCEEDED(m_d3dDevice.As(&dxgiDevice)))
+	{
+		dxgiDevice->SetMaximumFrameLatency(m_frameRateUnlocked ? 2 : 1);
+	}
+}
+
 // 将交换链的内容显示到屏幕上。
 void DX::DeviceResources::Present() 
 {
-	// 第一个参数指示 DXGI 进行阻止直到 VSync，这使应用程序
-	// 在下一个 VSync 前进入休眠。这将确保我们不会浪费任何周期渲染
-	// 从不会在屏幕上显示的帧。
 	DXGI_PRESENT_PARAMETERS parameters = { 0 };
-	HRESULT hr = m_swapChain->Present1(1, 0, &parameters);
+	HRESULT hr;
+	if (m_frameRateUnlocked && m_allowTearing)
+	{
+		// SyncInterval=0 + ALLOW_TEARING：立即呈现，不等待 VSync（允许撕裂）。
+		hr = m_swapChain->Present1(0, DXGI_PRESENT_ALLOW_TEARING, &parameters);
+	}
+	else
+	{
+		// 第一个参数指示 DXGI 进行阻止直到 VSync，这使应用程序
+		// 在下一个 VSync 前进入休眠。这将确保我们不会浪费任何周期渲染
+		// 从不会在屏幕上显示的帧。
+		hr = m_swapChain->Present1(1, 0, &parameters);
+	}
 
 	// 放弃呈现目标的内容。
 	// 这是仅在完全覆盖现有内容时
