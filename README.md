@@ -18,6 +18,4 @@ A compact UWP demo recreating the classic DirectX **SphereMap** and **CubeMap** 
 | Click **Airplane** checkbox | Toggle SphereMap / CubeMap mode |
 | Drag | Rotate the camera |
 
-## Technical
-
-Pure C++/CX UWP application using Direct3D 11, Direct2D/DirectWrite, and no XAML. The original Direct3D 9 assets and effects were ported to HLSL shaders and DirectXMath.
+<img width="600" height="400" alt="Screenshot 2026-12-24 182317" src="https://github.com/user-attachments/assets/162ee308-8319-4429-946e-b9c5259b8bea" />
